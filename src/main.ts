@@ -81,6 +81,7 @@ async function startDesktop(): Promise<void> {
   connectDocumentTracking();
 
   window.addEventListener('paste', onPaste, true);
+  blockHtmlFileDrops();
 
   await listen<MenuCommand>('pixclean://menu', (event) => {
     void runMenuCommand(event.payload);
@@ -93,7 +94,6 @@ async function startDesktop(): Promise<void> {
   });
 
   updateTitle();
-  await editor.componentOnReady();
 
   // The image the app was launched with ("Open with", command line), if any.
   const pending = await invoke<string | null>('frontend_ready');
@@ -273,6 +273,25 @@ function onPaste(event: ClipboardEvent): void {
   event.preventDefault();
   event.stopPropagation();
   void pasteFromNativeClipboard();
+}
+
+/**
+ * Dropped files are handled natively (`dragDropEnabled`): the Rust side gets their paths, allows the image in the fs
+ * scope and sends it as `pixclean://open-file`. A WebView that would also deliver the HTML5 drop must not let
+ * `<pc-editor>` import the file a second time (without its path), nor navigate to it.
+ */
+function blockHtmlFileDrops(): void {
+  const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  for (const type of ['dragenter', 'dragover'] as const) {
+    window.addEventListener(type, (event) => {
+      if (carriesFiles(event)) event.stopPropagation();
+    }, true);
+  }
+  window.addEventListener('drop', (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 }
 
 async function pasteImage(input: PcImageInput): Promise<void> {
