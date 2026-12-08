@@ -1,0 +1,31 @@
+[package]
+name = "pixclean-desktop"
+version = "2.0.0"
+description = "PixelClean Desktop — nettoyage de pixel art (application Tauri 2 autour de <pc-editor>)"
+authors = ["jezoock"]
+repository = "https://github.com/jezoock/pixClean-desktop"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
