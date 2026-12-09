@@ -1,70 +1,34 @@
-import { cpSync, createReadStream, existsSync, statSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
 
-const rootDir = fileURLToPath(new URL('.', import.meta.url));
-const dotStashBuildDir = path.resolve(rootDir, 'node_modules/dot-stash/dist/dot-stash');
-
-/**
- * Serves and copies Stencil's pre-built `dot-stash` lazy browser bundle intact (`dot-stash.esm.js`
- * + sibling `p-*.entry.js` chunks) so Rollup does not break Stencil's runtime dynamic `import()`.
- */
-function dotStashStaticPlugin(): Plugin {
-  return {
-    name: 'dot-stash-static-loader',
-    configureServer(server) {
-      server.middlewares.use('/dot-stash', (req, res, next) => {
-        const reqUrl = (req.url ?? '/').split('?')[0];
-        const filePath = path.resolve(dotStashBuildDir, '.' + reqUrl);
-        if (
-          !filePath.startsWith(dotStashBuildDir + path.sep) ||
-          !existsSync(filePath) ||
-          !statSync(filePath).isFile()
-        ) {
-          next();
-          return;
-        }
-        const ext = path.extname(filePath).toLowerCase();
-        const mime =
-          ext === '.js' || ext === '.mjs'
-            ? 'text/javascript; charset=utf-8'
-            : ext === '.css'
-              ? 'text/css; charset=utf-8'
-              : ext === '.svg'
-                ? 'image/svg+xml'
-                : 'application/octet-stream';
-        res.setHeader('Content-Type', mime);
-        createReadStream(filePath).pipe(res);
-      });
-    },
-    transformIndexHtml: {
-      order: 'post',
-      handler() {
-        return [
-          {
-            tag: 'script',
-            attrs: {
-              type: 'module',
-              src: './dot-stash/dot-stash.esm.js',
-            },
-            injectTo: 'head-prepend',
-          },
-        ];
-      },
-    },
-    writeBundle(options) {
-      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(rootDir, 'dist');
-      cpSync(dotStashBuildDir, path.join(outDir, 'dot-stash'), { recursive: true });
-    },
-  };
-}
+// Set by `tauri dev` for a device on the network (mobile); unused on desktop.
+const host = process.env.TAURI_DEV_HOST;
+// Set by the Tauri CLI during `tauri dev` / `tauri build`.
+const platform = process.env.TAURI_ENV_PLATFORM;
+const debug = !!process.env.TAURI_ENV_DEBUG;
 
 export default defineConfig({
+  // Relative asset URLs: the page is served by the Tauri protocol (tauri://localhost, http://tauri.localhost).
   base: './',
-  plugins: [dotStashStaticPlugin()],
+  // Keep the Rust compiler output visible in `tauri dev`.
+  clearScreen: false,
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
+  server: {
+    // Must match `build.devUrl` of src-tauri/tauri.conf.json.
+    port: 5173,
+    strictPort: true,
+    host: host || false,
+    hmr: host ? { protocol: 'ws', host, port: 5174 } : undefined,
+    watch: {
+      // The Rust side is rebuilt by the Tauri CLI.
+      ignored: ['**/src-tauri/**'],
+    },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // WebView2 (Chromium) on Windows, WebKit on macOS and Linux: module workers need Safari 15.
+    target: platform === 'windows' ? 'chrome105' : 'safari15',
+    minify: debug ? false : 'esbuild',
+    sourcemap: debug,
   },
 });

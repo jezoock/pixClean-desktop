@@ -6,8 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  frontend:
+    name: Frontend (typecheck + build)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -16,19 +21,66 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Typecheck renderer & Electron main/preload
+      - name: Single @stencil/core in the tree
+        run: npm ls @stencil/core
+
+      - name: Typecheck
         run: npm run typecheck
 
-      - name: Build renderer & Electron bundles
-        run: npm run build
+      - name: Build frontend (Vite)
+        run: npm run build:web
 
-      - name: Verify dot-stash browser bundle in dist/
+      - name: Verify the engine worker is emitted
         run: |
-          test -f dist/dot-stash/dot-stash.esm.js
-          ls dist/dot-stash/*.entry.js | head -n 5
-          grep -q 'dot-stash/dot-stash.esm.js' dist/index.html
+          ls dist/assets/engine.worker-*.js
+          grep -q 'engine.worker-' dist/assets/index-*.js
+
+  rust:
+    name: Rust (fmt + clippy + test, Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # `tauri::generate_context!()` embeds `frontendDist` (../dist) at compile time.
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build:web
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: cargo fmt
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: cargo clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked

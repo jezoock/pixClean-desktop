@@ -1,37 +1,37 @@
 {
   "name": "pixclean-desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "PixelClean Studio Desktop — application standalone Electron pour le nettoyage de mixels et de palettes pixel art.",
-  "main": "dist-electron/main.js",
+  "description": "PixelClean Desktop — application de bureau Tauri 2 autour du composant <pc-editor> de PixelClean (nettoyage de mixels et de palettes pixel art).",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "dev:renderer": "vite",
-    "dev:electron": "npm run build:electron && concurrently -k -n vite,electron \"vite --strictPort --port 5173\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
-    "dev": "npm run dev:electron",
-    "build:renderer": "vite build",
-    "build:electron": "tsc -p tsconfig.electron.json && node scripts/write-electron-pkg.mjs",
-    "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
-    "start": "npm run build && electron .",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "dist": "npm run build && electron-builder",
-    "dist:dir": "npm run build && electron-builder --dir"
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
+    "dev:web": "vite",
+    "build:web": "vite build",
+    "preview:web": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml --locked",
+    "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings",
+    "fmt:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all",
+    "icons": "tauri icon app-icon.svg"
   },
   "dependencies": {
-    "dot-stash": "https://github.com/jezoock/dot-stash/releases/download/v0.2.0/dot-stash-0.2.0.tgz",
-    "pixclean": "https://github.com/jezoock/pixClean/releases/download/v1.0.1/pixclean-1.0.1.tgz"
+    "@stencil/core": "^4.45.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "dot-stash": "https://github.com/jezoock/dot-stash/releases/download/v0.3.0/dot-stash-0.3.0.tgz",
+    "pixelclean": "https://github.com/jezoock/pixClean/releases/download/v2.0.0/pixelclean-2.0.0.tgz"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
-    "concurrently": "^9.1.2",
-    "cross-env": "^7.0.3",
-    "electron": "^35.1.5",
-    "electron-builder": "^25.1.8",
+    "@tauri-apps/cli": "^2.13.0",
     "typescript": "~5.8.3",
-    "vite": "^6.2.0",
-    "wait-on": "^8.0.3"
+    "vite": "^6.4.6"
   }
 }

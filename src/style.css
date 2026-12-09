@@ -1,0 +1,39 @@
+/*
+ * The page around <pc-editor>. The editor brings its own stylesheets (structure and PixelClean theme, injected by
+ * Stencil and scoped to `pc-editor`): only the page itself is styled here.
+ */
+:root {
+  color-scheme: dark;
+  background: #11131a;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #11131a;
+}
+
+pc-editor {
+  /* The editor fills the window; its layout follows its own width (container queries). */
+  --pc-editor-height: 100%;
+  --pc-editor-min-height: 0;
+  display: block;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
