@@ -1,6 +1,7 @@
 // No console window next to the app in Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod menu;
 mod open_file;
 
@@ -30,7 +31,11 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(SharedOpenState::default())
         .manage(menu::Zoom::default())
-        .invoke_handler(tauri::generate_handler![open_file::frontend_ready])
+        .manage(menu::MenuLanguage::default())
+        .invoke_handler(tauri::generate_handler![
+            open_file::frontend_ready,
+            menu::set_language
+        ])
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .setup(|app| {

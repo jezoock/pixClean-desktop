@@ -1,6 +1,6 @@
 # PixelClean Desktop
 
-Application de bureau **Tauri 2** pour **PixelClean** : le composant web [`<pc-editor>`](https://github.com/jezoock/pixClean) (bibliothèque Stencil `pixelclean` 2.0, construite sur [`dot-stash`](https://github.com/jezoock/dot-stash)) dans une fenêtre native, avec un menu, des raccourcis, des boîtes de dialogue et l'accès aux fichiers du système.
+Application de bureau **Tauri 2** pour **PixelClean** : le composant web [`<pc-editor>`](https://github.com/jezoock/pixClean) (bibliothèque Stencil `pixelclean` 2.1, construite sur [`dot-stash`](https://github.com/jezoock/dot-stash)) dans une fenêtre native, avec un menu, des raccourcis, des boîtes de dialogue et l'accès aux fichiers du système.
 
 Windows (installeurs MSI et NSIS), macOS (DMG, Apple Silicon et Intel) et Linux (AppImage et deb).
 
@@ -14,14 +14,17 @@ Windows (installeurs MSI et NSIS), macOS (DMG, Apple Silicon et Intel) et Linux 
   | Fichier → Ouvrir une image…             | `Ctrl/Cmd+O`                            | Boîte de dialogue native (PNG, JPEG, WebP)                                                     |
   | Fichier → Enregistrer                   | `Ctrl/Cmd+S`                            | Écrit le PNG nettoyé dans le fichier courant, ou demande où l'écrire la première fois          |
   | Fichier → Enregistrer sous…             | `Ctrl/Cmd+Maj+S`                        | Demande toujours où écrire le PNG                                                              |
-  | Fichier → Aperçu & Export PNG…          | `Ctrl/Cmd+E`                            | Affiche le panneau « Export » de l'éditeur (échelle, PNG indexé ou RGBA, taille, palettes)     |
+  | Fichier → Aperçu & Export PNG…          | `Ctrl/Cmd+E`                            | Affiche le panneau « Export » de l'éditeur (échelle, PNG indexé ou RGBA, taille)               |
   | Fichier → Quitter                       | `Ctrl+Q` (Linux), `Cmd+Q` (macOS)       | Ferme, après confirmation s'il reste des modifications                                         |
   | Affichage → Zoom avant / arrière / 100 % | `Ctrl/Cmd+=`, `Ctrl/Cmd+-`, `Ctrl/Cmd+0` | Zoom de l'interface                                                                            |
   | Affichage → Plein écran                 | `F11` (`Ctrl+Cmd+F` sur macOS)          |                                                                                                |
+  | Affichage → Langue                      |                                         | Automatique (langue du système), Français ou English : voir « Langues » ci-dessous             |
+
+- **Langues** : l'application est en **français** et en **anglais** : l'éditeur (`<pc-editor>` 2.1, prop `locale`), les menus natifs, le titre de la fenêtre et les boîtes de dialogue (ouvrir, enregistrer, confirmations, erreurs). Par défaut elle suit **la langue du système** (une langue non traduite donne l'anglais). *Affichage → Langue* permet de choisir *Automatique*, *Français* ou *English* ; le choix est **retenu** d'un lancement à l'autre (voir « Langues » dans l'architecture).
 
 - **Ouvrir une image** par le menu, le bouton « Importer » de l'éditeur, « Ouvrir avec » / double-clic (associations de fichiers PNG, JPEG, WebP), un argument en ligne de commande, un glisser-déposer sur la fenêtre ou un collage (`Ctrl/Cmd+V`, fichier ou image du presse-papiers). Une seule instance : « Ouvrir avec » pendant que l'application tourne ouvre l'image dans la fenêtre existante.
-- **Appliquer = enregistrer sur le disque** : « Exporter PNG » (en-tête de l'éditeur ou panneau Export) fait la même chose que *Fichier → Enregistrer*. Le PNG est encodé avec les encodeurs du moteur (`encodePngIndexed` / `encodePngRgba` de `pixelclean/engine`) selon les réglages du panneau Export (échelle 1 à 32, indexé ou RGBA). Les palettes (`.gpl`, `.hex`, `.pal`) s'exportent par une boîte « Enregistrer » native.
-- **Document** : le titre de la fenêtre suit le fichier courant et les modifications non enregistrées (`• sprite.png — PixelClean`) ; fermer, quitter, ouvrir une autre image ou charger le sprite de test demande d'abord *Enregistrer / Ne pas enregistrer / Annuler*.
+- **Appliquer = enregistrer sur le disque** : « Exporter PNG » (en-tête de l'éditeur ou panneau Export) fait la même chose que *Fichier → Enregistrer*. Le PNG est encodé avec les encodeurs du moteur (`encodePngIndexed` / `encodePngRgba` de `pixelclean/engine`) selon les réglages du panneau Export (échelle 1 à 32, indexé ou RGBA). Les palettes (`.gpl`, `.hex`, `.pal`) s'exportent depuis le panneau **Palette** de l'éditeur, par la même boîte « Enregistrer » native.
+- **Document** : le titre de la fenêtre suit le fichier courant et les modifications non enregistrées (`• sprite.png — PixelClean`) ; fermer, quitter, ou ouvrir une autre image demande d'abord *Enregistrer / Ne pas enregistrer / Annuler*.
 
 ## Prérequis
 
@@ -65,7 +68,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ## Installation et développement
 
-PixelClean et dot-stash ne sont pas publiés sur npm : `package.json` référence les archives `.tgz` de leurs releases GitHub (`.npmrc` : `allow-remote=root`). `npm ci` installe dot-stash 0.3.0 (peerDependency), `@stencil/core` et `pixelclean` 2.0.0.
+PixelClean et dot-stash ne sont pas publiés sur npm : `package.json` référence les archives `.tgz` de leurs releases GitHub (`.npmrc` : `allow-remote=root`). `npm ci` installe dot-stash 0.3.0 (peerDependency), `@stencil/core` et `pixelclean` 2.1.0.
 
 ```powershell
 npm ci
@@ -74,7 +77,7 @@ npm run dev
 
 `npm run dev` lance `tauri dev` : le serveur Vite (http://localhost:5173, rechargement à chaud du frontend) et l'application Rust, recompilée à chaque modification de `src-tauri/`. La première compilation Rust prend plusieurs minutes.
 
-> Si le téléchargement direct d'une archive échoue (dépôt privé, proxy), téléchargez-la avec `gh release download v2.0.0 -R jezoock/pixClean -p '*.tgz'` et installez le fichier avec `npm install --no-save .\pixelclean-2.0.0.tgz` (le `package.json` commité garde l'URL de la release).
+> Si le téléchargement direct d'une archive échoue (dépôt privé, proxy), téléchargez-la avec `gh release download v2.1.0 -R jezoock/pixClean -p '*.tgz'` et installez le fichier avec `npm install --no-save .\pixelclean-2.1.0.tgz` (le `package.json` commité garde l'URL de la release).
 
 ## Commandes
 
@@ -103,7 +106,7 @@ cd ..\pixClean
 npm ci
 npm pack                      # construit la bibliothèque et produit pixelclean-<version>.tgz
 cd ..\pixClean-desktop
-npm install --no-save ..\pixClean\pixelclean-2.0.0.tgz
+npm install --no-save ..\pixClean\pixelclean-2.1.0.tgz
 npm run dev
 ```
 
@@ -140,6 +143,7 @@ src/
   main.ts             Monte <pc-editor> (mode standalone, worker, persistance) et le relie au natif :
                       menu, ouverture (dialogue, argument, glisser-déposer, collage), enregistrement,
                       état du document (chemin, modifications), titre, confirmation à la fermeture
+  i18n.ts             Langue de l'application (Auto / Français / English), choix retenu, textes des dialogues
   export-png.ts       Encode le résultat en PNG (encodePngIndexed / encodePngRgba du moteur) selon le panneau Export
   paths.ts            Utilitaires de chemins (POSIX et Windows)
   style.css           La page autour de l'éditeur (l'éditeur apporte son thème)
@@ -147,7 +151,8 @@ src-tauri/
   tauri.conf.json     Fenêtre, CSP, associations de fichiers, cibles des installeurs
   capabilities/       Ce que la page a le droit d'appeler (moindre privilège)
   src/main.rs         Plugins, instance unique, argument de lancement, dépôt de fichiers, événements macOS
-  src/menu.rs         Menu natif et raccourcis ; zoom, plein écran, aide
+  src/menu.rs         Menu natif et raccourcis ; zoom, plein écran, langue, aide
+  src/i18n.rs         Textes des menus natifs en français et en anglais, langue du système
   src/open_file.rs    Fichiers donnés par le système : validation, scope fs par fichier, envoi au frontend
   icons/              Icônes générées par `tauri icon` depuis app-icon.svg
 .github/workflows/    ci.yml (typecheck, build, fmt, clippy, tests) ; release.yml (installeurs sur tag v*)
@@ -156,10 +161,18 @@ src-tauri/
 ### `<pc-editor>` dans l'application
 
 - **Enregistrement** : `defineCustomElement()` de `pixelclean/components/pc-editor.js` définit `<pc-editor>` et les `ds-*` qu'il affiche, chacun seulement s'il n'est pas déjà défini (pas de double enregistrement). L'application n'enregistre aucun autre composant dot-stash et ne charge aucune feuille de style de dot-stash : le thème PixelClean est dans le composant.
-- **Mode `standalone`** : l'application est l'hôte autonome de l'éditeur (il n'y a pas d'éditeur hôte qui lui donnerait une image et reprendrait le résultat, cas du mode `plugin`). Les actions de l'éditeur sont branchées sur le natif pour ne pas doubler le menu : « Importer » ouvre la boîte de dialogue native (le sélecteur de fichiers du WebView ne donne pas le chemin) ; « Exporter PNG » et l'export PNG du panneau sont *Enregistrer* (l'événement annulable `pcExport` est intercepté) ; « Sprite de test » ouvre un nouveau document sans titre. Le collage et le dépôt passent par l'application (chemin et état du document connus).
+- **Mode `standalone`** : l'application est l'hôte autonome de l'éditeur (il n'y a pas d'éditeur hôte qui lui donnerait une image et reprendrait le résultat, cas du mode `plugin`). Les actions de l'éditeur sont branchées sur le natif pour ne pas doubler le menu : « Importer » ouvre la boîte de dialogue native (le sélecteur de fichiers du WebView ne donne pas le chemin) ; « Exporter PNG » et l'export PNG du panneau sont *Enregistrer*, et les exports de palette du panneau Palette ouvrent une boîte « Enregistrer » (tous sont l'événement annulable `pcExport`, qui remonte jusqu'à l'éditeur et que l'application intercepte). Le collage et le dépôt passent par l'application (chemin et état du document connus).
 - **Images** : le fichier est lu en octets (`readFile` du plugin fs) et donné à `setImage()` sous forme de `Blob`. Le collage donne le fichier du presse-papiers, ou l'image lue par le plugin clipboard-manager (`PixelBuffer`).
 - **Enregistrement** : `getResult()` (attend le calcul en cours), encodage PNG selon les réglages du panneau Export (suivis par `pcExportSettingsChange`), écriture par `writeFile`.
 - **Modifications non enregistrées** : un `pcChange` (ou un changement des réglages d'export) après le chargement de l'image ; les `pcChange` émis pendant le chargement (détection de la grille) ne comptent pas.
+
+### Langues
+
+- **Choix** : *Automatique* (défaut), *Français* ou *English*, dans *Affichage → Langue* (case cochée = choix courant). *Automatique* prend la première langue de `navigator.languages` que l'application connaît (`fr-CA` donne `fr`), sinon l'anglais : c'est la règle du `'auto'` de `<pc-editor>`, donc l'éditeur et l'application s'accordent toujours. En *Automatique*, un changement de langue du système est suivi sans relancer.
+- **Mémorisation** : le choix est écrit dans le `localStorage` du WebView de l'application (clé `pixclean.language`), comme les réglages de l'éditeur ; il est relu au démarrage. Sans choix mémorisé, ou si le stockage est indisponible, c'est *Automatique*.
+- **Propagation** : le frontend (`src/i18n.ts`) résout la langue, la donne à l'éditeur (`editor.locale`), pose `lang` sur la page, traduit le titre et les boîtes de dialogue, puis envoie la langue et le choix au Rust avec la commande `set_language`, qui reconstruit le menu natif (`src-tauri/src/menu.rs`, textes de `src-tauri/src/i18n.rs`) et coche le choix courant. Avant que le frontend ne réponde, le menu est dans la langue du système (crate `sys-locale`).
+- **Pas traduit** : les métadonnées des installeurs (`shortDescription`, `longDescription` et langue des installeurs MSI/NSIS dans `tauri.conf.json`) sont en français, car elles sont figées à la construction.
+- **Erreurs** : l'éditeur affiche ses propres erreurs (`pcError`, avec un `code`) dans un toast, dans sa langue ; les erreurs de l'application (lecture, encodage, écriture d'un fichier) sont ses propres messages, traduits.
 
 ### Worker et CSP
 
@@ -174,7 +187,7 @@ La page n'a que les permissions de `src-tauri/capabilities/main.json` :
 - `fs` : `read-file` et `write-file` **sans scope statique** : chaque fichier choisi par l'utilisateur est ajouté au scope à l'exécution, un par un (par le plugin dialog pour les fichiers des boîtes de dialogue ; par `src-tauri/src/open_file.rs` pour l'argument de lancement, « Ouvrir avec », l'instance unique et le glisser-déposer, après vérification de l'extension) ;
 - `clipboard-manager` : lire une image seulement ;
 - `core` : écouter les événements du menu, changer le titre, fermer la fenêtre ; lire une image native (taille, pixels) ;
-- `allow-frontend-ready` : la seule commande de l'application (récupérer l'image de lancement).
+- `allow-frontend-ready` et `allow-set-language` : les deux commandes de l'application (récupérer l'image de lancement ; dire au Rust la langue du menu).
 
 Le plugin opener n'est utilisé que côté Rust (menu Aide) : la page n'y a pas accès.
 
