@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "What the PixelClean page may do: open and save images through the native dialogs, read and write only the files the user chose (no static file-system scope: the dialogs, the command line, file associations and drops add each file at runtime), paste an image from the clipboard, follow the native menu and manage its own window (title, close with a confirmation).",
+  "description": "What the PixelClean page may do: open and save images through the native dialogs, read and write only the files the user chose (no static file-system scope: the dialogs, the command line, file associations and drops add each file at runtime), paste an image from the clipboard, follow the native menu (and tell it which language to use), and manage its own window (title, close with a confirmation).",
   "windows": ["main"],
   "platforms": ["windows", "macOS", "linux"],
   "permissions": [
@@ -19,6 +19,7 @@
     "fs:allow-read-file",
     "fs:allow-write-file",
     "clipboard-manager:allow-read-image",
-    "allow-frontend-ready"
+    "allow-frontend-ready",
+    "allow-set-language"
   ]
 }

@@ -17,11 +17,13 @@ export const DEFAULT_PNG_EXPORT: Readonly<PngExportSettings> = Object.freeze({ s
 const SCALE_MIN = 1;
 const SCALE_MAX = 32;
 
-/** Detail of `pcExportSettingsChange` (`ExportSettingsDetail` of the panel). */
+/**
+ * Detail of `pcExportSettingsChange` (`ExportSettingsDetail` of the panel). Since pixelclean 2.1.0 it has no
+ * `paletteFormat`: the palette files are exported from the Palette panel (`pcExport` of `<pc-palette>`).
+ */
 export interface ExportSettingsDetail {
   scale: number;
   png: string;
-  paletteFormat: string;
 }
 
 /** The settings a `pcExportSettingsChange` detail describes, normalized. */

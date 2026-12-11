@@ -20,21 +20,36 @@ import {
   type ExportSettingsDetail,
   type PngExportSettings,
 } from './export-png';
+import {
+  currentLanguage,
+  currentPreference,
+  initLanguage,
+  onLanguageChange,
+  setPreference,
+  t,
+  type LanguagePreference,
+} from './i18n';
 import { basename, dirname, imageMimeType, joinPath, stripExtension } from './paths';
 
 const APP_NAME = 'PixelClean';
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
-const SAMPLE_LABEL = 'Sprite de test';
 
 /** Menu commands the Rust side sends (`src-tauri/src/menu.rs`). */
-type MenuCommand = 'open' | 'save' | 'save-as' | 'export' | 'quit';
+type MenuCommand = 'open' | 'save' | 'save-as' | 'export' | 'quit' | 'lang-auto' | 'lang-fr' | 'lang-en';
+
+/** The language choices of the menu "Affichage → Langue". */
+const LANGUAGE_COMMANDS: Readonly<Record<'lang-auto' | 'lang-fr' | 'lang-en', LanguagePreference>> = {
+  'lang-auto': 'auto',
+  'lang-fr': 'fr',
+  'lang-en': 'en',
+};
 
 /** The document: the image in the editor and where its cleaned PNG goes. */
 interface DocumentState {
   /** An image is loaded in the editor. */
   hasImage: boolean;
-  /** Name shown in the title (file name, or a label for a pasted image / the test sprite). */
-  name: string;
+  /** Name shown in the title: the file name, or `null` for a pasted image (named in the current language). */
+  name: string | null;
   /** The file the image was opened from, if any: its folder and name give the default save path. */
   sourcePath: string | null;
   /** The PNG "Enregistrer" writes to, once it has been saved (else it asks, as "Enregistrer sous…"). */
@@ -47,13 +62,17 @@ interface DocumentState {
 defineCustomElement();
 
 const editor = document.createElement('pc-editor');
-// Standalone: the editor keeps its own header actions (Importer, Sprite de test, Exporter PNG), which this host
-// routes to the same native actions as the menu (see `connectEditorActions`).
+// Standalone: the editor keeps its own header actions (Importer, Exporter PNG), which this host routes to the same
+// native actions as the menu (see `connectEditorActions`).
 editor.mode = 'standalone';
 editor.headingLevel = 2;
 editor.workerUrl = workerUrl;
 // Remembers the last settings and the user presets (WebView storage of the app).
 editor.persist = true;
+// The language: the remembered choice, else the one of the system. The editor, the dialogs and the menus follow it.
+initLanguage();
+editor.locale = currentLanguage();
+document.documentElement.lang = currentLanguage();
 document.querySelector('#app')?.replaceChildren(editor);
 
 const doc: DocumentState = { hasImage: false, name: '', sourcePath: null, savePath: null, dirty: false };
@@ -64,8 +83,6 @@ let loading = 0;
 let revision = 0;
 /** Bumped at each image load: a slower, older load does not overwrite a newer one. */
 let loadSeq = 0;
-/** The editor is loading its test sprite (until its first result). */
-let loadingSample = false;
 
 if (isTauri()) {
   void startDesktop().catch((error: unknown) => console.error('PixelClean desktop init failed', error));
@@ -79,6 +96,7 @@ async function startDesktop(): Promise<void> {
 
   connectEditorActions();
   connectDocumentTracking();
+  connectLanguage();
 
   window.addEventListener('paste', onPaste, true);
   blockHtmlFileDrops();
@@ -94,6 +112,7 @@ async function startDesktop(): Promise<void> {
   });
 
   updateTitle();
+  syncMenuLanguage();
 
   // The image the app was launched with ("Open with", command line), if any.
   const pending = await invoke<string | null>('frontend_ready');
@@ -119,7 +138,48 @@ async function runMenuCommand(command: MenuCommand): Promise<void> {
     case 'quit':
       // Goes through `onCloseRequested`: unsaved changes are confirmed first.
       return getCurrentWindow().close();
+    case 'lang-auto':
+    case 'lang-fr':
+    case 'lang-en':
+      // The native menu toggled the clicked item itself: it is built again even if the choice is the same.
+      refreshMenuLanguage = true;
+      setPreference(LANGUAGE_COMMANDS[command]);
+      return;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Language
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Keeps everything on the language of the app (the remembered choice, else the system's): `<pc-editor>` (its `locale`
+ * is given the resolved language, which is what its own `'auto'` would pick), the `lang` of the page, the window
+ * title and the native menu. With « Auto », a change of the system languages is followed.
+ */
+function connectLanguage(): void {
+  onLanguageChange(() => {
+    editor.locale = currentLanguage();
+    document.documentElement.lang = currentLanguage();
+    updateTitle();
+    syncMenuLanguage();
+  });
+  window.addEventListener('languagechange', () => {
+    if (currentPreference() === 'auto') setPreference('auto', { remember: false });
+  });
+}
+
+/** Set by a click in the menu "Langue": the next `syncMenuLanguage` makes the Rust side build the menu again. */
+let refreshMenuLanguage = false;
+
+/** Tells the Rust side which language the native menus are in and which choice is checked in "Langue". */
+function syncMenuLanguage(): void {
+  if (!isTauri()) return;
+  const refresh = refreshMenuLanguage;
+  refreshMenuLanguage = false;
+  void invoke('set_language', { language: currentLanguage(), preference: currentPreference(), refresh }).catch(
+    (error: unknown) => console.error('PixelClean: the menu language could not be set', error),
+  );
 }
 
 /**
@@ -127,13 +187,10 @@ async function runMenuCommand(command: MenuCommand): Promise<void> {
  * - « Importer » opens the native dialog (Fichier → Ouvrir) instead of the WebView's file input, so that the path is
  *   known (title, default save folder, Enregistrer);
  * - « Exporter PNG » (header) and the PNG button of the Export panel are Fichier → Enregistrer: the cleaned PNG is
- *   written to disk (to the current file, else after a save dialog). The palette exports (.gpl, .hex, .pal) go
- *   through a save dialog;
- * - « Sprite de test » loads the sample as a new, untitled document (after confirming unsaved changes).
+ *   written to disk (to the current file, else after a save dialog). The palette exports (.gpl, .hex, .pal) of the
+ *   Palette panel go through a save dialog. All of them are `pcExport` events, which bubble up to the editor.
  */
 function connectEditorActions(): void {
-  let sampleConfirmed = false;
-
   editor.addEventListener(
     'click',
     (event) => {
@@ -145,24 +202,7 @@ function connectEditorActions(): void {
         event.preventDefault();
         event.stopPropagation();
         void openWithDialog();
-        return;
       }
-
-      const trigger = target.closest('ds-trigger');
-      if (!trigger || !editor.contains(trigger) || trigger.textContent?.trim() !== SAMPLE_LABEL) return;
-      if (sampleConfirmed) {
-        // Second pass, after the confirmation: let the editor load its sample.
-        sampleConfirmed = false;
-        beginSampleLoad();
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      void confirmDiscard().then((ok) => {
-        if (!ok) return;
-        sampleConfirmed = true;
-        (trigger as HTMLElement).click();
-      });
     },
     true,
   );
@@ -192,30 +232,11 @@ function connectDocumentTracking(): void {
     if (loading === 0 && doc.hasImage) setDirty(true);
   });
 
-  editor.addEventListener('pcResult', () => {
-    if (!loadingSample) return;
-    loadingSample = false;
-    loading = Math.max(0, loading - 1);
-    setDocument({ hasImage: true, name: SAMPLE_LABEL, sourcePath: null, savePath: null, dirty: false });
-  });
-
-  editor.addEventListener('pcError', (event) => {
-    // The editor shows the message in a toast; a failed sample load must not leave `loading` set.
-    if (event.detail.kind === 'image' && loadingSample) {
-      loadingSample = false;
-      loading = Math.max(0, loading - 1);
-    }
-  });
+  // `pcError` is left to the editor: it shows its message, in its language, in a toast (`detail.code` tells a host
+  // which error it was). The errors of the app itself (reading, encoding, writing a file) are `showError`.
 }
 
-function beginSampleLoad(): void {
-  if (loadingSample) return;
-  loadSeq++;
-  loadingSample = true;
-  loading++;
-}
-
-/** Ctrl/Cmd+E: shows the Export panel (scale, indexed or RGBA PNG, output size, palette files) and focuses it. */
+/** Ctrl/Cmd+E: shows the Export panel (scale, indexed or RGBA PNG, output size) and focuses it. */
 function revealExportPanel(): void {
   const settings = editor.querySelector('pc-export-settings');
   if (!settings) return;
@@ -236,11 +257,11 @@ function revealExportPanel(): void {
 async function openWithDialog(): Promise<void> {
   if (!(await confirmDiscard())) return;
   const selected = await open({
-    title: 'Ouvrir une image pixel art',
+    title: t('dialog.open.title'),
     multiple: false,
     directory: false,
     defaultPath: doc.sourcePath ? dirname(doc.sourcePath) || undefined : undefined,
-    filters: [{ name: 'Images (PNG, JPEG, WebP)', extensions: IMAGE_EXTENSIONS }],
+    filters: [{ name: t('dialog.open.filter'), extensions: IMAGE_EXTENSIONS }],
   });
   if (typeof selected === 'string') await openPath(selected, { confirmed: true });
 }
@@ -252,7 +273,7 @@ async function openPath(path: string, { confirmed = false } = {}): Promise<void>
   try {
     bytes = await readFile(path);
   } catch (error) {
-    await showError(`Impossible de lire « ${basename(path)} ».`, error);
+    await showError(t('error.read', { name: basename(path) }), error);
     return;
   }
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageMimeType(path) });
@@ -296,7 +317,7 @@ function blockHtmlFileDrops(): void {
 
 async function pasteImage(input: PcImageInput): Promise<void> {
   if (!(await confirmDiscard())) return;
-  await loadImage(input, { name: 'Image collée', sourcePath: null });
+  await loadImage(input, { name: null, sourcePath: null });
 }
 
 async function pasteFromNativeClipboard(): Promise<void> {
@@ -315,7 +336,7 @@ async function pasteFromNativeClipboard(): Promise<void> {
   await pasteImage(pixels);
 }
 
-async function loadImage(input: PcImageInput, info: { name: string; sourcePath: string | null }): Promise<void> {
+async function loadImage(input: PcImageInput, info: { name: string | null; sourcePath: string | null }): Promise<void> {
   const seq = ++loadSeq;
   loading++;
   try {
@@ -341,7 +362,7 @@ async function saveDocument(saveAs: boolean): Promise<boolean> {
   const startRevision = revision;
   const current = await editor.getResult();
   if (!current) {
-    await message('Ouvrez d’abord une image à nettoyer.', { title: APP_NAME, kind: 'info' });
+    await message(t('dialog.openFirst'), { title: APP_NAME, kind: 'info' });
     return false;
   }
 
@@ -349,16 +370,16 @@ async function saveDocument(saveAs: boolean): Promise<boolean> {
   try {
     bytes = encodeResultPng(current.result, pngSettings);
   } catch (error) {
-    await showError('Impossible d’encoder le PNG.', error);
+    await showError(t('error.encode'), error);
     return false;
   }
 
   let target = saveAs ? null : doc.savePath;
   if (!target) {
     target = await save({
-      title: 'Enregistrer le PNG nettoyé',
+      title: t('dialog.save.title'),
       defaultPath: defaultSavePath(),
-      filters: [{ name: 'Image PNG', extensions: ['png'] }],
+      filters: [{ name: t('dialog.save.filter'), extensions: ['png'] }],
     });
     if (!target) return false;
   }
@@ -366,7 +387,7 @@ async function saveDocument(saveAs: boolean): Promise<boolean> {
   try {
     await writeFile(target, bytes);
   } catch (error) {
-    await showError(`Impossible d’enregistrer « ${basename(target)} ».`, error);
+    await showError(t('error.write', { name: basename(target) }), error);
     return false;
   }
 
@@ -377,27 +398,27 @@ async function saveDocument(saveAs: boolean): Promise<boolean> {
   return true;
 }
 
-/** A palette file of the Export panel (.gpl, .hex, .pal), written after a save dialog. */
+/** A palette file of the Palette panel (.gpl, .hex, .pal), written after a save dialog. */
 async function exportPaletteFile(file: ExportFile): Promise<void> {
   const ext = file.kind;
   const target = await save({
-    title: 'Exporter la palette',
+    title: t('dialog.palette.title'),
     defaultPath: siblingPath(`${documentStem()}.${ext}`),
-    filters: [{ name: `Palette (.${ext})`, extensions: [ext] }],
+    filters: [{ name: t('dialog.palette.filter', { ext }), extensions: [ext] }],
   });
   if (!target) return;
   const bytes = typeof file.data === 'string' ? new TextEncoder().encode(file.data) : file.data;
   try {
     await writeFile(target, bytes);
   } catch (error) {
-    await showError(`Impossible d’enregistrer « ${basename(target)} ».`, error);
+    await showError(t('error.write', { name: basename(target) }), error);
   }
 }
 
 function documentStem(): string {
   const name = doc.sourcePath ? basename(doc.sourcePath) : doc.name;
-  const stem = stripExtension(name).trim();
-  return stem && stem !== SAMPLE_LABEL ? stem : 'pixelclean';
+  const stem = name ? stripExtension(name).trim() : '';
+  return stem || 'pixelclean';
 }
 
 /** A file next to the opened image (or the last saved PNG), else a bare name (the dialog picks the folder). */
@@ -426,8 +447,13 @@ function setDirty(dirty: boolean): void {
   updateTitle();
 }
 
+/** The name of the document, a pasted image being named in the current language. */
+function displayName(): string {
+  return doc.name ?? t('doc.pasted');
+}
+
 function updateTitle(): void {
-  const title = doc.hasImage ? `${doc.dirty ? '• ' : ''}${doc.name} — ${APP_NAME}` : APP_NAME;
+  const title = doc.hasImage ? `${doc.dirty ? '• ' : ''}${displayName()} — ${APP_NAME}` : APP_NAME;
   document.title = title;
   if (isTauri()) void getCurrentWindow().setTitle(title);
 }
@@ -438,8 +464,8 @@ function updateTitle(): void {
  */
 async function confirmDiscard(): Promise<boolean> {
   if (!doc.hasImage || !doc.dirty) return true;
-  const labels = { yes: 'Enregistrer', no: 'Ne pas enregistrer', cancel: 'Annuler' };
-  const answer = await message(`Les modifications de « ${doc.name} » n’ont pas été enregistrées.`, {
+  const labels = { yes: t('dialog.discard.save'), no: t('dialog.discard.dontSave'), cancel: t('dialog.discard.cancel') };
+  const answer = await message(t('dialog.discard.message', { name: displayName() }), {
     title: APP_NAME,
     kind: 'warning',
     buttons: labels,
